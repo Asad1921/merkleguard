@@ -1,9 +1,9 @@
 -- MerkleGuard Supabase Schema
--- Paste this entire file into the Supabase SQL Editor and click Run.
--- It is safe to re-run: all CREATE statements use IF NOT EXISTS / OR REPLACE.
+-- Paste the entire contents into the Supabase SQL Editor and click Run.
+-- The script is fully idempotent — safe to run again at any time.
 
 -- ============================================================
--- EXTENSION
+-- EXTENSIONS
 -- ============================================================
 create extension if not exists "pgcrypto";
 
@@ -46,10 +46,9 @@ create table if not exists public.integrity_reports (
 -- ROW LEVEL SECURITY
 -- ============================================================
 
-alter table public.datasets        enable row level security;
+alter table public.datasets          enable row level security;
 alter table public.integrity_reports enable row level security;
 
--- Drop existing policies so re-runs are idempotent
 drop policy if exists "datasets_select"  on public.datasets;
 drop policy if exists "datasets_insert"  on public.datasets;
 drop policy if exists "datasets_update"  on public.datasets;
@@ -60,13 +59,11 @@ drop policy if exists "reports_insert"   on public.integrity_reports;
 drop policy if exists "reports_update"   on public.integrity_reports;
 drop policy if exists "reports_delete"   on public.integrity_reports;
 
--- datasets policies
 create policy "datasets_select"  on public.datasets for select  using (user_id = auth.uid());
 create policy "datasets_insert"  on public.datasets for insert  with check (user_id = auth.uid());
 create policy "datasets_update"  on public.datasets for update  using (user_id = auth.uid());
 create policy "datasets_delete"  on public.datasets for delete  using (user_id = auth.uid());
 
--- integrity_reports policies
 create policy "reports_select"   on public.integrity_reports for select  using (user_id = auth.uid());
 create policy "reports_insert"   on public.integrity_reports for insert  with check (user_id = auth.uid());
 create policy "reports_update"   on public.integrity_reports for update  using (user_id = auth.uid());
@@ -75,19 +72,15 @@ create policy "reports_delete"   on public.integrity_reports for delete  using (
 -- ============================================================
 -- STORAGE BUCKET: user-files  (PRIVATE)
 -- ============================================================
--- Create the bucket if it does not exist.
--- is_public = false  →  all objects require a signed URL or service key to read.
 insert into storage.buckets (id, name, public)
 values ('user-files', 'user-files', false)
 on conflict (id) do update set public = false;
 
--- Drop existing storage policies so re-runs are idempotent
 drop policy if exists "storage_select"  on storage.objects;
 drop policy if exists "storage_insert"  on storage.objects;
 drop policy if exists "storage_update"  on storage.objects;
 drop policy if exists "storage_delete"  on storage.objects;
 
--- Users can read only objects in their own folder ({user_id}/...)
 create policy "storage_select" on storage.objects
     for select using (
         bucket_id = 'user-files'
@@ -116,7 +109,11 @@ create policy "storage_delete" on storage.objects
 -- FUNCTION: auto-update updated_at on datasets
 -- ============================================================
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
 begin
     new.updated_at = now();
     return new;
@@ -127,3 +124,26 @@ drop trigger if exists datasets_set_updated_at on public.datasets;
 create trigger datasets_set_updated_at
     before update on public.datasets
     for each row execute function public.set_updated_at();
+
+-- ============================================================
+-- FUNCTION: delete_my_account
+-- Deletes the calling user's row from auth.users which cascades
+-- to public.datasets and public.integrity_reports.
+-- SECURITY DEFINER so it can delete from auth.users.
+-- EXECUTE revoked from public/anon; granted to authenticated only.
+-- ============================================================
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    delete from auth.users where id = auth.uid();
+end;
+$$;
+
+-- Lock down execution permissions
+revoke execute on function public.delete_my_account() from public;
+revoke execute on function public.delete_my_account() from anon;
+grant  execute on function public.delete_my_account() to authenticated;

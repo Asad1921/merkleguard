@@ -1,50 +1,49 @@
 /**
  * MerkleGuard Cloud Storage Module
  *
- * Handles saving and restoring datasets and integrity reports to/from Supabase:
- *   - `datasets` table: metadata row + raw bytes in Storage bucket `user-files`
- *   - `integrity_reports` table: comparison results
+ * Handles saving and restoring datasets and integrity reports to/from Supabase.
+ * All operations are gated by Row Level Security — a user reads/writes only
+ * rows where user_id = auth.uid() and storage objects inside their own folder.
  *
- * All operations are protected by Row Level Security — a user can only read,
- * write, or delete rows and objects where user_id = auth.uid().
+ * File size limit: 10 MiB per upload. Enforced before any network call.
  *
- * File size limit: 10 MiB per upload. Enforced before the network call.
+ * Privacy: SHA-256 hashing runs in the browser. Saved files are stored in the
+ * user's private Supabase Storage folder ({user_id}/{dataset_id}), accessible
+ * only to the owner via RLS policies.
  *
- * If any cloud operation fails, it throws an error so callers can display a
- * clear message while the in-session data continues to work normally.
- *
- * Privacy: hashing runs in the browser. Saved files are stored in the user's
- * private cloud account folder ({user_id}/{dataset_id}) in the Supabase
- * Storage bucket, accessible only to the owner via RLS policies.
+ * Auto-save uses a PER-DATASET debounce keyed on _cloudId (or a temporary
+ * key) so two rapid saves of different datasets never cancel each other.
  */
 
 import { getSupabaseClient } from './auth.js';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB
 
-/** Debounce helper — returns a debounced version of fn. */
-function debounce(fn, ms) {
-    let timer = null;
-    return (...args) => {
-        clearTimeout(timer);
-        timer = setTimeout(() => fn(...args), ms);
-    };
+// ── Per-dataset debounce ──────────────────────────────────────────────────
+const _debounceTimers = new Map();
+
+function debounceById(key, fn, ms) {
+    clearTimeout(_debounceTimers.get(key));
+    _debounceTimers.set(key, setTimeout(() => {
+        _debounceTimers.delete(key);
+        fn();
+    }, ms));
 }
 
-// ── Status indicator helpers ───────────────────────────────────────────────
+// ── Save indicator ────────────────────────────────────────────────────────
 
-function setSaveIndicator(state) {
+export function setSaveIndicator(state) {
     const el = document.getElementById('cloud-save-indicator');
     if (!el) return;
     if (state === 'saving') {
-        el.textContent = 'Saving…';
+        el.textContent = 'Saving...';
         el.className = 'save-indicator saving';
         el.hidden = false;
     } else if (state === 'saved') {
         el.textContent = 'Saved';
         el.className = 'save-indicator saved';
         el.hidden = false;
-        setTimeout(() => { el.hidden = true; }, 3000);
+        setTimeout(() => { if (el.textContent === 'Saved') el.hidden = true; }, 3000);
     } else if (state === 'error') {
         el.textContent = 'Save failed — changes kept in session';
         el.className = 'save-indicator error';
@@ -52,14 +51,18 @@ function setSaveIndicator(state) {
     }
 }
 
-// ── Core save / load ───────────────────────────────────────────────────────
+// ── Core save ─────────────────────────────────────────────────────────────
 
 /**
- * Saves a dataset to Supabase:
- *  1. Upserts a row in the `datasets` table.
- *  2. Uploads raw bytes to `user-files/{user_id}/{dataset_id}`.
+ * Saves (upserts) a dataset to Supabase:
+ *   1. Upserts a row in the `datasets` table (using _cloudId when present).
+ *   2. Uploads raw bytes to `user-files/{user_id}/{dataset_id}`.
  *
- * @param {object} dataset  — the in-session dataset object
+ * When _cloudId is present on `dataset`, the SAME row is updated.
+ * When _cloudId is absent (new file), a new row is inserted and _cloudId is
+ * written back onto the dataset object in place.
+ *
+ * @param {object} dataset
  * @param {string} userId
  * @param {{ isReference?: boolean }} [opts]
  * @returns {Promise<string>} the saved dataset UUID
@@ -76,7 +79,6 @@ export async function saveDataset(dataset, userId, opts = {}) {
 
     setSaveIndicator('saving');
 
-    // ── 1. Upsert dataset metadata row ────────────────────────────────────
     const row = {
         user_id: userId,
         name: dataset.name,
@@ -89,7 +91,6 @@ export async function saveDataset(dataset, userId, opts = {}) {
         updated_at: new Date().toISOString()
     };
 
-    // If we have a cloud id already, use it (upsert by id)
     if (dataset._cloudId) {
         row.id = dataset._cloudId;
     }
@@ -102,14 +103,14 @@ export async function saveDataset(dataset, userId, opts = {}) {
 
     if (rowErr) {
         setSaveIndicator('error');
+        console.error('[MerkleGuard] saveDataset row error:', rowErr);
         throw new Error(`Cloud save failed: ${rowErr.message}`);
     }
 
     const datasetId = saved.id;
     dataset._cloudId = datasetId;
 
-    // ── 2. Upload raw bytes to private storage bucket ─────────────────────
-    // Reconstruct full original bytes from blocks (they were chunked in memory)
+    // Reconstruct bytes from in-memory blocks
     const totalBytes = dataset.blocks.reduce((s, b) => s + b.byteLength, 0);
     const merged = new Uint8Array(totalBytes);
     let offset = 0;
@@ -121,17 +122,14 @@ export async function saveDataset(dataset, userId, opts = {}) {
     const storagePath = `${userId}/${datasetId}`;
     const { error: uploadErr } = await supabase.storage
         .from('user-files')
-        .upload(storagePath, merged, {
-            upsert: true,
-            contentType: 'application/octet-stream'
-        });
+        .upload(storagePath, merged, { upsert: true, contentType: 'application/octet-stream' });
 
     if (uploadErr) {
         setSaveIndicator('error');
+        console.error('[MerkleGuard] saveDataset upload error:', uploadErr);
         throw new Error(`File upload failed: ${uploadErr.message}`);
     }
 
-    // Store the path in the row
     await supabase
         .from('datasets')
         .update({ storage_path: storagePath })
@@ -142,21 +140,34 @@ export async function saveDataset(dataset, userId, opts = {}) {
 }
 
 /**
- * Returns the debounced version of saveDataset (500 ms).
- * Use this for auto-save triggers.
+ * Schedules a debounced auto-save keyed on the dataset's _cloudId (or a
+ * temporary key). Two different datasets will never cancel each other.
+ *
+ * @param {object} dataset
+ * @param {string} userId
+ * @param {{ isReference?: boolean }} [opts]
+ * @param {function} [onError]
  */
-export const autoSaveDataset = debounce(async (dataset, userId, opts, onError) => {
-    try {
-        await saveDataset(dataset, userId, opts);
-    } catch (err) {
-        setSaveIndicator('error');
-        if (onError) onError(err.message);
-    }
-}, 500);
+export function autoSaveDataset(dataset, userId, opts = {}, onError) {
+    // Use _cloudId when known; fall back to a stable temporary key so a
+    // brand-new dataset always gets its own timer slot.
+    const key = dataset._cloudId || (dataset._autoSaveKey = dataset._autoSaveKey || `new-${Date.now()}-${Math.random()}`);
+    debounceById(key, async () => {
+        try {
+            await saveDataset(dataset, userId, opts);
+            // After first save _cloudId is set; re-key the slot
+        } catch (err) {
+            setSaveIndicator('error');
+            console.error('[MerkleGuard] autoSave error:', err);
+            if (onError) onError(err.message);
+        }
+    }, 500);
+}
+
+// ── List / open / mutate ──────────────────────────────────────────────────
 
 /**
- * Lists all saved datasets for the current user.
- *
+ * Lists all saved datasets for the current user, newest first.
  * @param {string} userId
  * @returns {Promise<Array>}
  */
@@ -167,26 +178,26 @@ export async function listDatasets(userId) {
         .eq('user_id', userId)
         .order('updated_at', { ascending: false });
 
-    if (error) throw new Error(`Failed to load saved datasets: ${error.message}`);
+    if (error) {
+        console.error('[MerkleGuard] listDatasets error:', error);
+        throw new Error(`Failed to load saved datasets: ${error.message}`);
+    }
     return data ?? [];
 }
 
 /**
- * Downloads a saved dataset's raw bytes from Storage, re-chunks, and
- * rebuilds the Merkle tree in the browser.
- *
- * NEVER trusts the stored root — always recomputes and warns if they differ.
+ * Downloads and rebuilds a saved dataset.
+ * NEVER trusts the stored root — always recomputes, warns if they differ.
  *
  * @param {string} datasetId
  * @param {string} userId
- * @param {Function} buildMerkleTree
- * @param {Function} chunkBytes
- * @returns {Promise<{ dataset: object, rootMismatch: boolean }>}
+ * @param {Function} buildMerkleTreeFn
+ * @param {Function} chunkBytesFn
+ * @returns {Promise<{ dataset: object, rootMismatch: boolean, meta: object }>}
  */
-export async function openDataset(datasetId, userId, buildMerkleTree, chunkBytes) {
+export async function openDataset(datasetId, userId, buildMerkleTreeFn, chunkBytesFn) {
     const supabase = getSupabaseClient();
 
-    // 1. Fetch metadata
     const { data: meta, error: metaErr } = await supabase
         .from('datasets')
         .select('*')
@@ -194,45 +205,45 @@ export async function openDataset(datasetId, userId, buildMerkleTree, chunkBytes
         .eq('user_id', userId)
         .single();
 
-    if (metaErr) throw new Error(`Could not load dataset: ${metaErr.message}`);
+    if (metaErr) {
+        console.error('[MerkleGuard] openDataset meta error:', metaErr);
+        throw new Error(`Could not load dataset: ${metaErr.message}`);
+    }
 
-    // 2. Download bytes
     const storagePath = meta.storage_path || `${userId}/${datasetId}`;
     const { data: blob, error: dlErr } = await supabase.storage
         .from('user-files')
         .download(storagePath);
 
-    if (dlErr) throw new Error(`Could not download file: ${dlErr.message}`);
+    if (dlErr) {
+        console.error('[MerkleGuard] openDataset download error:', dlErr);
+        throw new Error(`Could not download file: ${dlErr.message}`);
+    }
 
     const rawBytes = new Uint8Array(await blob.arrayBuffer());
+    const chunkResult = chunkBytesFn(rawBytes, meta.block_size);
+    const tree = await buildMerkleTreeFn(chunkResult.blocks);
 
-    // 3. Re-chunk and rebuild tree
-    const chunkResult = chunkBytes(rawBytes, meta.block_size);
-    const tree = await buildMerkleTree(chunkResult.blocks);
+    const rootMismatch = !!(meta.merkle_root && tree.rootHex && meta.merkle_root !== tree.rootHex);
 
-    const rootMismatch = meta.merkle_root &&
-        tree.rootHex &&
-        meta.merkle_root !== tree.rootHex;
-
-    const dataset = {
-        _cloudId: meta.id,
-        sourceType: meta.source_type,
-        name: meta.name,
-        originalSize: chunkResult.originalSize,
-        blockSize: meta.block_size,
-        chunkInfo: chunkResult,
-        blocks: chunkResult.blocks,
-        tree
+    return {
+        meta,
+        rootMismatch,
+        dataset: {
+            _cloudId: meta.id,
+            sourceType: meta.source_type,
+            name: meta.name,
+            originalSize: chunkResult.originalSize,
+            blockSize: meta.block_size,
+            chunkInfo: chunkResult,
+            blocks: chunkResult.blocks,
+            tree
+        }
     };
-
-    return { dataset, rootMismatch };
 }
 
 /**
- * Renames a dataset.
- * @param {string} datasetId
- * @param {string} newName
- * @param {string} userId
+ * Renames a dataset row.
  */
 export async function renameDataset(datasetId, newName, userId) {
     const { error } = await getSupabaseClient()
@@ -241,58 +252,78 @@ export async function renameDataset(datasetId, newName, userId) {
         .eq('id', datasetId)
         .eq('user_id', userId);
 
-    if (error) throw new Error(`Rename failed: ${error.message}`);
+    if (error) {
+        console.error('[MerkleGuard] renameDataset error:', error);
+        throw new Error(`Rename failed: ${error.message}`);
+    }
 }
 
 /**
- * Deletes a dataset row and its storage object.
- * @param {string} datasetId
- * @param {string} userId
+ * Deletes a dataset: removes the row FIRST, then the storage object.
+ * Reports any storage failure without blocking the row delete result.
  */
 export async function deleteDataset(datasetId, userId) {
     const supabase = getSupabaseClient();
 
-    // Delete storage first
-    await supabase.storage.from('user-files').remove([`${userId}/${datasetId}`]);
-
-    // Delete row (cascades to integrity_reports)
-    const { error } = await supabase
+    // Delete the row first (cascades to integrity_reports)
+    const { error: rowErr } = await supabase
         .from('datasets')
         .delete()
         .eq('id', datasetId)
         .eq('user_id', userId);
 
-    if (error) throw new Error(`Delete failed: ${error.message}`);
+    if (rowErr) {
+        console.error('[MerkleGuard] deleteDataset row error:', rowErr);
+        throw new Error(`Delete failed: ${rowErr.message}`);
+    }
+
+    // Best-effort storage removal
+    const { error: storageErr } = await supabase.storage
+        .from('user-files')
+        .remove([`${userId}/${datasetId}`]);
+
+    if (storageErr) {
+        console.warn('[MerkleGuard] deleteDataset storage removal warning:', storageErr.message);
+    }
 }
 
 /**
- * Marks a dataset as the reference baseline for the current user
- * (clears any previous reference flag first).
- *
- * @param {string} datasetId
- * @param {string} userId
+ * Deletes multiple datasets in sequence.
+ * Returns an array of { id, error } for any failures.
+ */
+export async function deleteDatasets(datasetIds, userId) {
+    const failures = [];
+    for (const id of datasetIds) {
+        try {
+            await deleteDataset(id, userId);
+        } catch (err) {
+            failures.push({ id, error: err.message });
+        }
+    }
+    return failures;
+}
+
+/**
+ * Sets a dataset as the reference baseline (clears any previous reference first).
  */
 export async function setAsReference(datasetId, userId) {
     const supabase = getSupabaseClient();
-    // Clear existing references
     await supabase.from('datasets').update({ is_reference: false }).eq('user_id', userId);
-    // Set the new reference
+
     const { error } = await supabase
         .from('datasets')
         .update({ is_reference: true })
         .eq('id', datasetId)
         .eq('user_id', userId);
 
-    if (error) throw new Error(`Failed to set reference: ${error.message}`);
+    if (error) {
+        console.error('[MerkleGuard] setAsReference error:', error);
+        throw new Error(`Failed to set reference: ${error.message}`);
+    }
 }
 
 /**
  * Saves an integrity report to the `integrity_reports` table.
- *
- * @param {object} report
- * @param {string} userId
- * @param {{ referenceDatasetId?: string, suspectName?: string, blockSize?: number }} opts
- * @returns {Promise<string>} saved report UUID
  */
 export async function saveIntegrityReport(report, userId, opts = {}) {
     setSaveIndicator('saving');
@@ -315,9 +346,26 @@ export async function saveIntegrityReport(report, userId, opts = {}) {
 
     if (error) {
         setSaveIndicator('error');
+        console.error('[MerkleGuard] saveIntegrityReport error:', error);
         throw new Error(`Failed to save report: ${error.message}`);
     }
 
     setSaveIndicator('saved');
     return data.id;
+}
+
+/**
+ * Returns total storage bytes used by the user (sums original_size from datasets table).
+ * @param {string} userId
+ * @returns {Promise<number>}
+ */
+export async function getUserStorageStats(userId) {
+    const { data, error } = await getSupabaseClient()
+        .from('datasets')
+        .select('original_size, block_count')
+        .eq('user_id', userId);
+
+    if (error) return { totalBytes: 0, datasetCount: 0 };
+    const totalBytes = (data ?? []).reduce((s, r) => s + (r.original_size || 0), 0);
+    return { totalBytes, datasetCount: (data ?? []).length };
 }
