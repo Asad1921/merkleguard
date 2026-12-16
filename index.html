@@ -9,6 +9,76 @@
     <link rel="stylesheet" href="assets/css/components.css">
 </head>
 <body>
+
+    <!-- ==================== AUTH SCREEN (shown when signed out) ==================== -->
+    <div id="auth-screen" class="auth-screen" hidden>
+        <div class="auth-card">
+            <div class="auth-brand">
+                <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
+                    <path d="M16 3L28 8.5V16C28 22.8 22.8 27.6 16 29.5C9.2 27.6 4 22.8 4 16V8.5L16 3Z"
+                          stroke="currentColor" stroke-width="2.2"/>
+                    <circle cx="16" cy="11" r="2.2" fill="currentColor"/>
+                    <circle cx="10.5" cy="20" r="2" fill="#06B6D4"/>
+                    <circle cx="21.5" cy="20" r="2" fill="#06B6D4"/>
+                    <path d="M16 13.2L11.5 18.2M16 13.2L20.5 18.2" stroke="#06B6D4" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <span class="auth-brand-name">MerkleGuard</span>
+            </div>
+
+            <!-- Tab bar -->
+            <div class="tab-bar auth-tabs">
+                <button type="button" class="tab-btn is-active" id="auth-tab-signin">Sign In</button>
+                <button type="button" class="tab-btn" id="auth-tab-signup">Create Account</button>
+            </div>
+
+            <!-- Sign In pane -->
+            <div id="auth-pane-signin">
+                <div class="auth-field">
+                    <label for="auth-signin-email" class="field-label">Email</label>
+                    <input type="email" id="auth-signin-email" class="text-input" placeholder="you@example.com" autocomplete="email">
+                </div>
+                <div class="auth-field">
+                    <label for="auth-signin-password" class="field-label">Password</label>
+                    <input type="password" id="auth-signin-password" class="text-input" placeholder="••••••••" autocomplete="current-password">
+                </div>
+                <p class="auth-error" id="auth-signin-error" hidden></p>
+                <button type="button" class="btn btn-primary auth-submit-btn" id="auth-signin-btn">Sign In</button>
+                <button type="button" class="btn-ghost auth-link-btn" id="auth-forgot-btn">Forgot password?</button>
+            </div>
+
+            <!-- Sign Up pane -->
+            <div id="auth-pane-signup" hidden>
+                <div class="auth-field">
+                    <label for="auth-signup-email" class="field-label">Email</label>
+                    <input type="email" id="auth-signup-email" class="text-input" placeholder="you@example.com" autocomplete="email">
+                </div>
+                <div class="auth-field">
+                    <label for="auth-signup-password" class="field-label">Password <span class="auth-hint">(min 8 characters)</span></label>
+                    <input type="password" id="auth-signup-password" class="text-input" placeholder="••••••••" autocomplete="new-password">
+                </div>
+                <div class="auth-field">
+                    <label for="auth-signup-confirm" class="field-label">Confirm Password</label>
+                    <input type="password" id="auth-signup-confirm" class="text-input" placeholder="••••••••" autocomplete="new-password">
+                </div>
+                <p class="auth-privacy-note">Your files are hashed in your browser. Datasets are stored in your private cloud account, protected by Row Level Security — only you can access your data. <button type="button" class="btn-ghost auth-link-btn" id="auth-delete-account-link" hidden>Delete my data</button></p>
+                <p class="auth-error" id="auth-signup-error" hidden></p>
+                <button type="button" class="btn btn-primary auth-submit-btn" id="auth-signup-btn">Create Account</button>
+            </div>
+
+            <!-- Forgot password pane -->
+            <div id="auth-pane-forgot" hidden>
+                <p class="auth-privacy-note">Enter your email and we'll send a reset link.</p>
+                <div class="auth-field">
+                    <label for="auth-reset-email" class="field-label">Email</label>
+                    <input type="email" id="auth-reset-email" class="text-input" placeholder="you@example.com" autocomplete="email">
+                </div>
+                <p class="auth-error" id="auth-reset-error" hidden></p>
+                <button type="button" class="btn btn-primary auth-submit-btn" id="auth-reset-btn">Send Reset Email</button>
+                <button type="button" class="btn-ghost auth-link-btn" id="auth-back-signin-btn">Back to Sign In</button>
+            </div>
+        </div>
+    </div>
+
     <div class="app-shell">
         <!-- Left Sidebar Navigation -->
         <aside class="sidebar" id="app-sidebar" aria-label="Primary Navigation">
@@ -31,63 +101,62 @@
             <nav class="sidebar-nav">
                 <div class="nav-group-label">Overview</div>
                 <button type="button" class="nav-item is-active" data-route-link="dashboard">
-                    <span class="nav-icon" aria-hidden="true">◈</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
                     <span>Dashboard</span>
                 </button>
 
                 <div class="nav-group-label">Core Engine</div>
                 <button type="button" class="nav-item" data-route-link="builder">
-                    <span class="nav-icon" aria-hidden="true">🧱</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
                     <span>Build Merkle Tree</span>
                 </button>
                 <button type="button" class="nav-item" data-route-link="explorer">
-                    <span class="nav-icon" aria-hidden="true">🌲</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><line x1="12" y1="7" x2="5" y2="17"/><line x1="12" y1="7" x2="19" y2="17"/></svg></span>
                     <span>Tree Explorer</span>
                 </button>
                 <button type="button" class="nav-item" data-route-link="integrity">
-                    <span class="nav-icon" aria-hidden="true">🛡️</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
                     <span>Integrity Checker</span>
                 </button>
 
                 <div class="nav-group-label">Proofs &amp; Updates</div>
                 <button type="button" class="nav-item" data-route-link="proof-gen">
-                    <span class="nav-icon" aria-hidden="true">🔑</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
                     <span>Proof Generator</span>
                 </button>
                 <button type="button" class="nav-item" data-route-link="proof-verify">
-                    <span class="nav-icon" aria-hidden="true">✓</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
                     <span>Proof Verifier</span>
                 </button>
                 <button type="button" class="nav-item" data-route-link="updater">
-                    <span class="nav-icon" aria-hidden="true">⚡</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span>
                     <span>Block Updater</span>
                 </button>
 
                 <div class="nav-group-label">Analysis &amp; Reports</div>
                 <button type="button" class="nav-item" data-route-link="complexity">
-                    <span class="nav-icon" aria-hidden="true">∑</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
                     <span>Complexity Analysis</span>
                 </button>
                 <button type="button" class="nav-item" data-route-link="benchmark">
-                    <span class="nav-icon" aria-hidden="true">📊</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
                     <span>Benchmark Lab</span>
                 </button>
                 <button type="button" class="nav-item" data-route-link="export">
-                    <span class="nav-icon" aria-hidden="true">📦</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
                     <span>Export Center</span>
                 </button>
+                <button type="button" class="nav-item" data-route-link="saved-work">
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span>
+                    <span>My Saved Work</span>
+                </button>
                 <button type="button" class="nav-item" data-route-link="about">
-                    <span class="nav-icon" aria-hidden="true">📘</span>
+                    <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
                     <span>About Project</span>
                 </button>
             </nav>
 
             <div class="sidebar-footer">
-                <div class="privacy-badge">
-                    <span class="status-dot dot-green" aria-hidden="true"></span>
-                    <span>100% Client-Side Processing</span>
-                </div>
-                <div class="sidebar-meta">CSC-232 • Group AoA-Fall-7</div>
             </div>
         </aside>
 
@@ -105,25 +174,15 @@
                     </div>
                 </div>
                 <div class="topbar-right">
-                    <div class="system-status-pill" id="crypto-status-pill" title="Web Crypto API SHA-256 Availability">
-                        <span class="status-dot dot-green" id="crypto-status-dot"></span>
-                        <span id="crypto-status-text">Checking Web Crypto...</span>
-                    </div>
+                    <span class="save-indicator" id="cloud-save-indicator" hidden></span>
+                    <span class="auth-user-email" id="topbar-user-email" hidden></span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="topbar-signout-btn" hidden>Sign Out</button>
                     <button type="button" class="btn btn-secondary btn-sm" id="theme-toggle-btn" aria-label="Toggle dark or light theme">
                         <span id="theme-toggle-icon">☀️</span>
                         <span id="theme-toggle-label">Light</span>
                     </button>
                 </div>
             </header>
-
-            <!-- Client-Side Privacy Notice -->
-            <div class="privacy-banner" role="note">
-                <span class="privacy-banner-icon" aria-hidden="true">🔒</span>
-                <span>
-                    <strong>Local Privacy Guarantee:</strong>
-                    Your files and text are processed locally in your browser. MerkleGuard does not upload your data to a remote server.
-                </span>
-            </div>
 
             <!-- Main Content Container -->
             <main class="main-content">
@@ -173,27 +232,26 @@
                             <div class="panel-header">
                                 <div>
                                     <h2>Quick Actions</h2>
-                                    <p class="panel-desc">Jump straight into core MerkleGuard workflows or run the classroom demonstration.</p>
                                 </div>
                             </div>
                             <div class="quick-actions-grid">
                                 <button type="button" class="action-tile" data-route-link="builder">
-                                    <span class="action-tile-icon">🧱</span>
+                                    <span class="action-tile-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
                                     <span class="action-tile-title">Build New Tree</span>
                                     <span class="action-tile-desc">Load text, binary file, or sample data</span>
                                 </button>
                                 <button type="button" class="action-tile" data-route-link="integrity">
-                                    <span class="action-tile-icon">🛡️</span>
-                                    <span class="action-tile-title">Verify File / Detect Tamper</span>
+                                    <span class="action-tile-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                                    <span class="action-tile-title">Verify / Detect Tamper</span>
                                     <span class="action-tile-desc">Locate modified blocks recursively</span>
                                 </button>
                                 <button type="button" class="action-tile" data-route-link="proof-gen">
-                                    <span class="action-tile-icon">🔑</span>
+                                    <span class="action-tile-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
                                     <span class="action-tile-title">Generate Proof</span>
                                     <span class="action-tile-desc">Create O(log n) sibling audit path</span>
                                 </button>
                                 <button type="button" class="action-tile" data-route-link="explorer">
-                                    <span class="action-tile-icon">🌲</span>
+                                    <span class="action-tile-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><line x1="12" y1="7" x2="5" y2="17"/><line x1="12" y1="7" x2="19" y2="17"/></svg></span>
                                     <span class="action-tile-title">Explore Tree</span>
                                     <span class="action-tile-desc">Inspect interactive SVG hierarchy</span>
                                 </button>
@@ -201,8 +259,7 @@
 
                             <div class="demo-callout">
                                 <div>
-                                    <strong>One-Click Classroom Demonstration</strong>
-                                    <p class="muted-sm">Loads the 4-block reference dataset, simulates tampering on Block #1, localizes the modification, and highlights the tampered path in Tree Explorer.</p>
+                                    <strong>One-Click Classroom Demo</strong>
                                 </div>
                                 <button type="button" class="btn btn-primary" id="dash-run-demo-btn">
                                     Run Live Tamper Demo
@@ -214,7 +271,6 @@
                             <div class="panel-header">
                                 <div>
                                     <h2>Session Activity</h2>
-                                    <p class="panel-desc">Live metrics from the current browser session only (no fabricated history).</p>
                                 </div>
                             </div>
                             <dl class="telemetry-list">
@@ -275,7 +331,7 @@
                             <div id="input-pane-file" class="tab-pane" hidden>
                                 <label for="builder-file-input" class="dropzone" id="builder-dropzone">
                                     <input type="file" id="builder-file-input" class="visually-hidden">
-                                    <span class="dropzone-icon" aria-hidden="true">📁</span>
+                                    <span class="dropzone-icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></span>
                                     <span class="dropzone-title">Click to select a file or drag &amp; drop here</span>
                                     <span class="dropzone-sub" id="builder-file-info">Raw bytes preserved via Browser File API — never uploaded</span>
                                 </label>
@@ -528,13 +584,16 @@
                             <p class="status-banner-desc" id="int-status-desc"></p>
                         </div>
 
+                        <!-- Brute Force vs Merkle comparison cards -->
+                        <div class="comparison-card-grid" id="int-comparison-cards" hidden></div>
+
                         <div class="stat-pills-grid mt-12">
                             <div class="stat-mini">
                                 <span class="stat-mini-label">Modifications Found</span>
                                 <strong id="int-res-modcount">0</strong>
                             </div>
                             <div class="stat-mini">
-                                <span class="stat-mini-label">Node Comparisons</span>
+                                <span class="stat-mini-label">Merkle Comparisons</span>
                                 <strong id="int-res-comps">0</strong>
                             </div>
                             <div class="stat-mini">
@@ -562,6 +621,7 @@
                                         <th>Current Size</th>
                                         <th>Original Leaf Hash</th>
                                         <th>Current Leaf Hash</th>
+                                        <th>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody id="int-modified-tbody"></tbody>
@@ -966,6 +1026,54 @@
                             </div>
                         </section>
                     </div>
+
+                    <!-- Brute Force vs Divide and Conquer note -->
+                    <div class="grid-two-col mt-16">
+                        <section class="panel">
+                            <h2>Brute Force vs Divide &amp; Conquer</h2>
+                            <p class="panel-desc">Why the Merkle recursive approach beats a linear scan for tamper detection.</p>
+                            <div class="math-card mt-12">
+                                <div class="math-formula">Brute Force: O(n)</div>
+                                <p class="muted-sm">
+                                    The naive approach compares every block hash one by one — <code>n</code> comparisons regardless of how many blocks changed. For <code>n = 1,000,000</code> blocks with only 1 tampered, it still performs 1 million comparisons.
+                                </p>
+                            </div>
+                            <div class="math-card mt-12">
+                                <div class="math-formula">Merkle LOCATE-TAMPER: O(k log n)</div>
+                                <p class="muted-sm">
+                                    The recursive divide-and-conquer approach checks the root hash first. If it matches, done in O(1). If it differs, it descends only into mismatching subtrees. For <code>k</code> modified blocks in a tree of <code>n</code> blocks, it performs at most <code>k × ⌈log₂ n⌉</code> comparisons — pruning every clean subtree without visiting it.
+                                </p>
+                            </div>
+                            <div class="info-note mt-12">
+                                <strong>Example:</strong> 1 tampered block among <code>n = 1,048,576</code> blocks —
+                                Brute force: 1,048,576 comparisons.
+                                Merkle: at most <strong>20 comparisons</strong> (height = 20).
+                                Speed-up: <strong>52,428×</strong>.
+                            </div>
+                        </section>
+
+                        <section class="panel">
+                            <h2>Recursion Tree of LOCATE-TAMPER</h2>
+                            <p class="panel-desc">Cost per level and total node visits for <code>k</code> modified blocks.</p>
+                            <div class="math-card mt-12">
+                                <div class="math-formula">Level h (root):  1 comparison</div>
+                                <div class="math-formula">Level h-1:       ≤ 2 comparisons</div>
+                                <div class="math-formula">Level h-2:       ≤ 4 comparisons</div>
+                                <div class="math-formula">…</div>
+                                <div class="math-formula">Level 0 (leaves): ≤ k comparisons</div>
+                                <p class="muted-sm mt-8">
+                                    At each level the algorithm can only split along the paths that lead to changed leaves. Each of the <code>k</code> changed leaves requires exactly one root-to-leaf path of length <code>h = ⌈log₂ n⌉</code>. Matching siblings are pruned — their entire subtree is skipped.
+                                </p>
+                            </div>
+                            <div class="math-card mt-12">
+                                <div class="math-formula">Total nodes visited ≤ k × (h + 1)</div>
+                                <p class="muted-sm">
+                                    Total ≤ <code>k × (⌈log₂ n⌉ + 1)</code> comparisons.
+                                    For <code>k = n</code> (all blocks changed) this degenerates to <code>O(n log n)</code> in theory, but in practice the tree visit order is linear over leaves so actual worst-case touching all nodes is <code>O(n)</code> comparisons — same asymptote as brute force but with a constant factor overhead from tree traversal.
+                                </p>
+                            </div>
+                        </section>
+                    </div>
                 </section>
 
                 <!-- ==================== VIEW 9: BENCHMARK LAB ==================== -->
@@ -1180,6 +1288,50 @@
                             </ul>
                         </section>
                     </div>
+                </section>
+
+                <!-- ==================== VIEW 12: MY SAVED WORK ==================== -->
+                <section id="view-saved-work" class="module-view" hidden>
+                    <section class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <h2>My Saved Work</h2>
+                                <p class="panel-desc">Datasets saved to your private cloud account. Opening a dataset re-downloads and rebuilds the Merkle tree locally.</p>
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" id="saved-work-refresh-btn">Refresh</button>
+                        </div>
+
+                        <div id="saved-work-loading" class="table-empty" hidden>Loading…</div>
+                        <div id="saved-work-error" class="auth-error" hidden></div>
+
+                        <div class="table-scroll mt-12">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Saved</th>
+                                        <th>Blocks</th>
+                                        <th>Size</th>
+                                        <th>Merkle Root</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="saved-work-tbody">
+                                    <tr><td colspan="6" class="table-empty">Sign in to see your saved datasets.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="info-note mt-12">
+                            <strong>Security:</strong> The stored root is only used for display. When you open a dataset, the Merkle tree is always recomputed from the downloaded bytes — if the recomputed root differs from the stored one, a warning is shown.
+                        </div>
+                    </section>
+
+                    <section class="panel mt-16">
+                        <h2>Account</h2>
+                        <p class="panel-desc">Permanently remove all your data from MerkleGuard cloud storage.</p>
+                        <button type="button" class="btn btn-danger btn-sm mt-12" id="delete-account-btn">Delete My Data &amp; Account</button>
+                    </section>
                 </section>
 
             </main>

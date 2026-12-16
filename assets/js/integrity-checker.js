@@ -9,7 +9,9 @@
  *      - When a subtree hash matches, exploration stops immediately (pruning).
  *      - Time Complexity: O(k log n) for k modified blocks, worst case O(n).
  *      - Space Complexity: O(log n) recursion stack depth.
- *   3. Structural fallback comparison when block counts differ (nRef !== nCur):
+ *   3. bruteForceCompare(refBlocks, curBlocks): O(n) block-by-block linear scan for
+ *      educational comparison against the Merkle recursive approach.
+ *   4. Structural fallback comparison when block counts differ (nRef !== nCur):
  *      - Detects additions, removals, and modified overlapping blocks while
  *        explicitly noting that recursive topology-matched descent does not apply.
  */
@@ -23,6 +25,57 @@
  */
 export function nodeKey(level, index) {
     return `${level}:${index}`;
+}
+
+/**
+ * BRUTE FORCE COMPARISON — O(n) linear scan.
+ *
+ * Compares leaf hashes from two Merkle trees block by block without any
+ * tree-structure knowledge. This is the naive approach used as a teaching
+ * contrast to the recursive Merkle LOCATE-TAMPER algorithm.
+ *
+ * Both trees must have the same block count (same topology). If they differ,
+ * the overlap is compared and extra blocks on either side are reported.
+ *
+ * Time Complexity:  O(n) — visits every leaf exactly once.
+ * Space Complexity: O(k) — stores only changed block records.
+ *
+ * @param {object} referenceTree
+ * @param {object} currentTree
+ * @param {Uint8Array[]} [referenceBlocks=[]]
+ * @param {Uint8Array[]} [currentBlocks=[]]
+ * @returns {{
+ *   changedIndexes: number[],
+ *   addedIndexes: number[],
+ *   removedIndexes: number[],
+ *   comparisonCount: number
+ * }}
+ */
+export function bruteForceCompare(referenceTree, currentTree, referenceBlocks = [], currentBlocks = []) {
+    const changedIndexes = [];
+    const addedIndexes = [];
+    const removedIndexes = [];
+    let comparisonCount = 0;
+
+    const refCount = referenceTree.isEmpty ? 0 : referenceTree.blockCount;
+    const curCount = currentTree.isEmpty ? 0 : currentTree.blockCount;
+    const minCount = Math.min(refCount, curCount);
+
+    for (let i = 0; i < minCount; i++) {
+        comparisonCount++;
+        if (referenceTree.hexLevels[0][i] !== currentTree.hexLevels[0][i]) {
+            changedIndexes.push(i);
+        }
+    }
+
+    for (let i = refCount; i < curCount; i++) {
+        addedIndexes.push(i);
+    }
+    for (let i = curCount; i < refCount; i++) {
+        removedIndexes.push(i);
+    }
+
+    return { changedIndexes, addedIndexes, removedIndexes, comparisonCount };
 }
 
 /**
@@ -55,6 +108,7 @@ export function nodeKey(level, index) {
  *   removedBlocks: number[],
  *   comparisonsCount: number,
  *   prunedSubtrees: number,
+ *   bruteForceComparisonCount: number,
  *   tamperedNodeKeys: Set<string>,
  *   matchedNodeKeys: Set<string>
  * }}
@@ -90,6 +144,7 @@ export function compareTrees(
             removedBlocks: [],
             comparisonsCount: 1,
             prunedSubtrees: 0,
+            bruteForceComparisonCount: 0,
             tamperedNodeKeys,
             matchedNodeKeys
         };
@@ -149,6 +204,7 @@ export function compareTrees(
             removedBlocks,
             comparisonsCount: 1,
             prunedSubtrees: 0,
+            bruteForceComparisonCount: 0,
             tamperedNodeKeys,
             matchedNodeKeys
         };
@@ -158,6 +214,8 @@ export function compareTrees(
     if (referenceTree.rootHex === currentTree.rootHex) {
         const rootLevel = currentTree.levels.length - 1;
         matchedNodeKeys.add(nodeKey(rootLevel, 0));
+        // Brute force would still compare all n blocks
+        const bfCount = referenceTree.blockCount;
         return {
             intact: true,
             status: 'DATA INTEGRITY VERIFIED',
@@ -175,6 +233,7 @@ export function compareTrees(
             removedBlocks: [],
             comparisonsCount: 1,
             prunedSubtrees: 1,
+            bruteForceComparisonCount: bfCount,
             tamperedNodeKeys,
             matchedNodeKeys
         };
@@ -228,6 +287,9 @@ export function compareTrees(
         const rootLevel = currentTree.levels.length - 1;
         locateTamper(rootLevel, 0);
 
+        // Run brute force in parallel for the comparison card
+        const bf = bruteForceCompare(referenceTree, currentTree, referenceBlocks, currentBlocks);
+
         return {
             intact: false,
             status: 'DATA INTEGRITY COMPROMISED',
@@ -246,6 +308,7 @@ export function compareTrees(
             removedBlocks: [],
             comparisonsCount,
             prunedSubtrees,
+            bruteForceComparisonCount: bf.comparisonCount,
             tamperedNodeKeys,
             matchedNodeKeys
         };
@@ -340,6 +403,7 @@ export function compareTrees(
         removedBlocks,
         comparisonsCount,
         prunedSubtrees: 0,
+        bruteForceComparisonCount: comparisonsCount - 1, // overlapping blocks
         tamperedNodeKeys,
         matchedNodeKeys
     };

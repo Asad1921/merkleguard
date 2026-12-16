@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MerkleGuard — Project Summary</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', Arial, sans-serif;
+    font-size: 11.5pt;
+    color: #1a1a2e;
+    background: #fff;
+    line-height: 1.65;
+  }
+
+  /* ── Page layout ── */
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    padding: 18mm 20mm 16mm 20mm;
+    margin: 0 auto;
+    background: #fff;
+    page-break-after: always;
+  }
+  .page:last-child { page-break-after: avoid; }
+
+  @page { size: A4; margin: 0; }
+  @media print {
+    body { background: #fff; }
+    .page { margin: 0; box-shadow: none; }
+  }
+
+  /* ── Header ── */
+  .doc-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 14px;
+    border-bottom: 3px solid #2563EB;
+    margin-bottom: 20px;
+  }
+  .shield {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, #2563EB, #06B6D4);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    font-size: 26px;
+  }
+  .doc-header h1 {
+    font-size: 22pt;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    color: #1e3a8a;
+    line-height: 1.1;
+  }
+  .doc-header .sub {
+    font-size: 9.5pt;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .meta-pill {
+    margin-left: auto;
+    text-align: right;
+    font-size: 9pt;
+    color: #64748b;
+    line-height: 1.6;
+    flex-shrink: 0;
+  }
+  .meta-pill strong { color: #1e3a8a; }
+
+  /* ── Section headings ── */
+  h2 {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin: 18px 0 7px;
+    padding-left: 10px;
+    border-left: 4px solid #06B6D4;
+  }
+  h3 {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 12px 0 4px;
+  }
+
+  p { margin-bottom: 8px; }
+
+  /* ── Callout box ── */
+  .callout {
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    border-left: 4px solid #2563EB;
+    border-radius: 6px;
+    padding: 11px 14px;
+    margin: 12px 0;
+    font-size: 10.5pt;
+    color: #1e3a8a;
+  }
+
+  /* ── Two-column grid ── */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .card {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .card-title {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #2563EB;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .card p { font-size: 10pt; color: #334155; margin: 0; }
+
+  /* ── Table ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10pt;
+    margin: 10px 0;
+  }
+  th {
+    background: #1e3a8a;
+    color: #fff;
+    padding: 7px 10px;
+    text-align: left;
+    font-weight: 600;
+  }
+  td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #E2E8F0;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #F8FAFC; }
+
+  /* ── Flow diagram ── */
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 14px 0;
+    flex-wrap: wrap;
+  }
+  .flow-step {
+    background: #EFF6FF;
+    border: 1.5px solid #93C5FD;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: #1e3a8a;
+    text-align: center;
+    min-width: 90px;
+  }
+  .flow-arrow {
+    font-size: 14pt;
+    color: #93C5FD;
+    padding: 0 4px;
+  }
+
+  /* ── Complexity pill ── */
+  .cplx {
+    display: inline-block;
+    background: #ECFDF5;
+    border: 1px solid #6EE7B7;
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #065F46;
+    font-family: 'Courier New', monospace;
+  }
+  .cplx.red {
+    background: #FFF1F2;
+    border-color: #FECDD3;
+    color: #9F1239;
+  }
+
+  /* ── Footer ── */
+  .doc-footer {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid #E2E8F0;
+    font-size: 8.5pt;
+    color: #94A3B8;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* ── Page 2 header strip ── */
+  .page2-header {
+    background: linear-gradient(135deg, #1e3a8a, #0369a1);
+    color: #fff;
+    border-radius: 8px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .page2-header .title { font-size: 14pt; font-weight: 700; }
+  .page2-header .sub   { font-size: 9pt; opacity: 0.8; margin-top: 2px; }
+
+  ul { padding-left: 18px; margin-bottom: 8px; }
+  li { margin-bottom: 3px; font-size: 10.5pt; }
+
+  .tag {
+    display: inline-block;
+    background: #DBEAFE;
+    color: #1D4ED8;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 8.5pt;
+    font-weight: 600;
+    margin-right: 4px;
+  }
+  .tag.green { background: #DCFCE7; color: #15803D; }
+  .tag.purple { background: #F3E8FF; color: #7E22CE; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════ PAGE 1 ══════════════════════ -->
+<div class="page">
+
+  <div class="doc-header">
+    <div class="shield">🛡️</div>
+    <div>
+      <h1>MerkleGuard</h1>
+      <div class="sub">Web-Based Merkle Tree Data Integrity Verifier</div>
+    </div>
+    <div class="meta-pill">
+      <strong>Course:</strong> CSC-232 Analysis of Algorithms<br>
+      <strong>University:</strong> Namal University Mianwali<br>
+      <strong>Group:</strong> AoA-Fall-7
+    </div>
+  </div>
+
+  <!-- What is it? -->
+  <h2>What Is MerkleGuard?</h2>
+  <p>
+    MerkleGuard is a tool that answers one simple question: <strong>"Has my file been tampered with?"</strong>
+    You give it any text or file, it splits it into small pieces (called <em>blocks</em>), and
+    builds a special fingerprint called a <strong>Merkle Tree</strong>. If even a single character
+    changes later, MerkleGuard detects it instantly — and tells you <em>exactly which block</em> was changed.
+  </p>
+
+  <div class="callout">
+    💡 <strong>Simple analogy:</strong> Imagine a document with 8 paragraphs. Instead of re-reading the
+    whole document to find a forgery, MerkleGuard checks the summary of each half, then each quarter,
+    narrowing down to the exact paragraph — in just 3 steps instead of 8.
+  </div>
+
+  <!-- How it works -->
+  <h2>How It Works — Step by Step</h2>
+
+  <div class="flow">
+    <div class="flow-step">📄<br>Your File<br><small>any size</small></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">✂️<br>Split into<br>Blocks</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">🔑<br>Hash Each<br>Block</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">🌲<br>Build<br>Merkle Tree</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">🔒<br>One Root<br>Hash</div>
+  </div>
+
+  <p>
+    Each block gets a unique <strong>SHA-256 fingerprint</strong> (a 64-character code).
+    Pairs of fingerprints are combined into a parent fingerprint, pairs of parents combine again,
+    and so on — until there is one single <strong>Merkle Root</strong> that represents the entire file.
+    Change anything, anywhere, and the root changes too.
+  </p>
+
+  <!-- Key features -->
+  <h2>What Can You Do With It?</h2>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">🌲 Build a Merkle Tree</div>
+      <p>Paste text, upload a file, or use a demo dataset. Choose block size (256 B – 4 KB). See the interactive tree diagram with every hash.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">🛡️ Check Integrity</div>
+      <p>Compare any two versions of a file. Instantly see if data is intact, and if not — which exact blocks were changed, added, or removed.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">🔑 Generate a Proof</div>
+      <p>Prove a specific block belongs to the file without revealing the rest. Generate an "audit proof" — a short list of sibling hashes.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">✓ Verify a Proof</div>
+      <p>Anyone can verify the proof using only the block, the proof steps, and the root hash — no access to the full file needed.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">⚡ Update a Block</div>
+      <p>Replace one block and update the Merkle Tree in O(log n) time — only the ancestor path is recomputed, not the whole tree.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">📊 Benchmark & Export</div>
+      <p>Measure real performance across tree sizes. Export the root, full tree, integrity report (JSON), or benchmark data (CSV).</p>
+    </div>
+  </div>
+
+  <div class="doc-footer">
+    <span>MerkleGuard — CSC-232 AoA-Fall-7 · Namal University Mianwali</span>
+    <span>Page 1 of 2</span>
+  </div>
+</div>
+
+
+<!-- ══════════════════════ PAGE 2 ══════════════════════ -->
+<div class="page">
+
+  <div class="page2-header">
+    <div>
+      <div class="title">MerkleGuard — Technical Overview</div>
+      <div class="sub">Algorithms, Complexity, Security &amp; Implementation</div>
+    </div>
+    <div style="font-size:9pt; opacity:0.85; text-align:right;">
+      CSC-232 · AoA-Fall-7<br>Namal University Mianwali
+    </div>
+  </div>
+
+  <!-- The core idea: Merkle Trees -->
+  <h2>Why Merkle Trees?</h2>
+  <p>
+    A naive approach checks every block one by one — O(n) comparisons for n blocks.
+    A Merkle Tree is smarter: if two files are <em>identical</em>, the root hashes match and
+    you're done in <strong>O(1)</strong>. If they differ, the tree guides you straight to the
+    changed blocks in <strong>O(k log n)</strong> comparisons for k changed blocks —
+    skipping all the untouched parts automatically.
+  </p>
+
+  <!-- Algorithm table -->
+  <h2>Core Algorithms &amp; Complexity</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Operation</th>
+        <th>What It Does</th>
+        <th>Time</th>
+        <th>Space</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Build Tree</strong></td>
+        <td>Hash all blocks, combine pairs up to the root</td>
+        <td><span class="cplx">Θ(n)</span></td>
+        <td><span class="cplx">Θ(n)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Generate Proof</strong></td>
+        <td>Collect sibling hashes from leaf to root</td>
+        <td><span class="cplx">O(log n)</span></td>
+        <td><span class="cplx">O(log n)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Verify Proof</strong></td>
+        <td>Recompute root from proof steps</td>
+        <td><span class="cplx">O(log n)</span></td>
+        <td><span class="cplx">O(1)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Detect Tamper</strong></td>
+        <td>Recursive top-down subtree comparison</td>
+        <td><span class="cplx">O(k log n)</span></td>
+        <td><span class="cplx">O(log n)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Update Block</strong></td>
+        <td>Recompute only the ancestor path</td>
+        <td><span class="cplx">O(log n)</span></td>
+        <td><span class="cplx">O(1)</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Security -->
+  <h2>Security Decisions (Simple Version)</h2>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">🏷️ Domain Separation</div>
+      <p>Leaf hashes start with byte <code>0x00</code>; internal node hashes start with <code>0x01</code>.
+      This stops an attacker from faking an internal node as a leaf block.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">🚫 No Node Duplication</div>
+      <p>When a tree level has an odd number of nodes, the last node is promoted
+      <em>as-is</em> — not copied and hashed with itself. Duplication is a known weakness.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">🔢 Raw Bytes Only</div>
+      <p>Hashes are always combined as raw 32-byte values, never as text strings.
+      Hashing the hex string "abc123…" gives a completely different and weaker result.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">🔒 100% Client-Side</div>
+      <p>Everything runs in your browser. No files are uploaded. No data leaves your computer.
+      Uses the browser's built-in Web Crypto API for SHA-256.</p>
+    </div>
+  </div>
+
+  <!-- Tech stack -->
+  <h2>Implementation</h2>
+  <p>
+    <span class="tag">JavaScript</span> 14 vanilla ES6+ modules — no frameworks, no build tools, no npm.<br>
+    <span class="tag green">C++17</span> Independent CLI companion with the same algorithms — manual memory management, no <code>std::vector</code>, self-contained SHA-256.<br>
+    <span class="tag purple">Tests</span> 22 unit tests covering NIST SHA-256 vectors, tree invariants, proof correctness, tamper detection, and cross-language parity between JS and C++.
+  </p>
+
+  <!-- Real world -->
+  <h2>Where Are Merkle Trees Used in the Real World?</h2>
+  <ul>
+    <li><strong>Bitcoin &amp; Ethereum</strong> — every block in the blockchain uses a Merkle tree to summarize all transactions. Verifying one transaction takes O(log n) steps, not O(n).</li>
+    <li><strong>Git version control</strong> — your entire repository history is a Merkle DAG. That's how Git detects changes so fast.</li>
+    <li><strong>IPFS &amp; torrents</strong> — files are split into chunks, each chunk is hashed, and a Merkle root lets you verify any piece independently.</li>
+    <li><strong>Certificate Transparency (RFC 6962)</strong> — the exact domain-separation scheme (0x00 / 0x01) used in MerkleGuard is taken from this internet standard.</li>
+  </ul>
+
+  <div class="callout" style="margin-top:14px;">
+    🎯 <strong>Bottom line:</strong> MerkleGuard takes a university algorithm concept — the Merkle tree — and
+    builds it into a fully working, interactive tool you can open in any browser. It shows every hash,
+    every proof step, and every tamper location visually, while the C++ companion proves the
+    exact same math works identically across two completely different languages and runtimes.
+  </div>
+
+  <div class="doc-footer">
+    <span>MerkleGuard — CSC-232 AoA-Fall-7 · Namal University Mianwali</span>
+    <span>Page 2 of 2</span>
+  </div>
+</div>
+
+</body>
+</html>

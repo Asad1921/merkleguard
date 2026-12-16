@@ -18,6 +18,7 @@ import { merkleTreeSuite } from './test-merkle-tree.js';
 import { proofSuite } from './test-proofs.js';
 import { tamperSuite } from './test-tamper.js';
 import { updateSuite } from './test-update.js';
+import { bruteForceSuite } from './test-brute-force.js';
 
 import { chunkBytes } from '../assets/js/chunker.js';
 import { buildMerkleTree } from '../assets/js/merkle-tree.js';
@@ -35,7 +36,8 @@ async function runJsSuites() {
         merkleTreeSuite,
         proofSuite,
         tamperSuite,
-        updateSuite
+        updateSuite,
+        bruteForceSuite
     ];
 
     let totalPassed = 0;

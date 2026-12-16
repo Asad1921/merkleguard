@@ -15,6 +15,25 @@ import {
     isValidSha256Hex
 } from './crypto.js';
 import {
+    initAuth,
+    getCurrentUser,
+    onAuthStateChanged,
+    signIn,
+    signUp,
+    signOut,
+    sendPasswordResetEmail,
+    deleteMyAccount
+} from './auth.js';
+import {
+    saveDataset,
+    autoSaveDataset,
+    listDatasets,
+    openDataset,
+    renameDataset,
+    deleteDataset,
+    setAsReference,
+    saveIntegrityReport
+} from './cloud-storage.js';import {
     DEFAULT_BLOCK_SIZE,
     chunkBytes,
     readFileAsBytes,
@@ -24,7 +43,8 @@ import {
 import { buildMerkleTree, updateBlockInTree } from './merkle-tree.js';
 import { generateMerkleProof, serializeProofToJson } from './proof-generator.js';
 import { verifyMerkleProof, validateImportedProofJson } from './proof-verifier.js';
-import { compareTrees } from './integrity-checker.js';
+import { compareTrees, bruteForceCompare } from './integrity-checker.js';
+import { computeBlockDiff, renderBlockDiff } from './block-diff.js';
 import { MerkleTreeVisualizer } from './tree-visualizer.js';
 import { runBenchmarkSuite } from './benchmark.js';
 import {
@@ -85,17 +105,8 @@ function applyTheme(theme) {
 }
 
 function initCryptoHealthCheck() {
-    const dot = document.getElementById('crypto-status-dot');
-    const text = document.getElementById('crypto-status-text');
-    try {
-        ensureWebCrypto();
-        if (dot) dot.className = 'status-dot dot-green';
-        if (text) text.textContent = 'Web Crypto SHA-256 Ready';
-    } catch (err) {
-        if (dot) dot.className = 'status-dot dot-red';
-        if (text) text.textContent = 'Web Crypto Unavailable';
-        showToast(err.message, 'error', 9000);
-    }
+    // Crypto status pill removed from UI (Phase 2 cleanup).
+    // Web Crypto is still validated on each operation via ensureWebCrypto().
 }
 
 function initMobileMenu() {
@@ -140,6 +151,15 @@ async function processDataset({ sourceType, name, rawBytes, blockSize, saveAsRef
     state.lastIntegrityReport = null;
 
     syncAllViews();
+
+    // Auto-save to cloud if signed in
+    const user = getCurrentUser();
+    if (user) {
+        autoSaveDataset(dataset, user.id, { isReference: saveAsReference }, (errMsg) => {
+            showToast(`Cloud save failed — changes kept in session. ${errMsg}`, 'warning');
+        });
+    }
+
     return dataset;
 }
 
@@ -810,6 +830,20 @@ async function runIntegrityComparison(suspectName, suspectBytes) {
     renderIntegrityResults(report);
     syncAllViews();
 
+    // Auto-save report to cloud if signed in
+    const user = getCurrentUser();
+    if (user) {
+        try {
+            await saveIntegrityReport(report, user.id, {
+                referenceDatasetId: state.referenceDataset?._cloudId,
+                suspectName: suspectName,
+                blockSize: ref.blockSize
+            });
+        } catch {
+            // Non-fatal — session continues
+        }
+    }
+
     showToast(
         report.intact
             ? 'DATA INTEGRITY VERIFIED — roots match.'
@@ -835,12 +869,33 @@ function renderIntegrityResults(report) {
     document.getElementById('int-res-pruned').textContent = String(report.prunedSubtrees);
     document.getElementById('int-res-algo').textContent = report.algorithmUsed;
 
+    // ── Brute Force vs Merkle comparison card ──────────────────────────────
+    const compCardWrap = document.getElementById('int-comparison-cards');
+    if (compCardWrap) {
+        const bf = report.bruteForceComparisonCount ?? 0;
+        const mk = report.comparisonsCount;
+        const speedup = bf > 0 && mk > 0 ? (bf / mk).toFixed(1) : null;
+        compCardWrap.hidden = false;
+        compCardWrap.innerHTML = `
+            <div class="comparison-card card-brute">
+                <div class="comparison-card-label">Brute Force — O(n)</div>
+                <div class="comparison-card-value">${bf.toLocaleString()} comparisons</div>
+                <div class="comparison-card-sub">Scans every block hash one by one</div>
+            </div>
+            <div class="comparison-card card-merkle">
+                <div class="comparison-card-label">Merkle Tree — O(k log n)</div>
+                <div class="comparison-card-value">${mk.toLocaleString()} comparisons</div>
+                <div class="comparison-card-sub">Prunes matching subtrees immediately</div>
+                ${speedup ? `<span class="speedup-badge">${speedup}× fewer comparisons</span>` : ''}
+            </div>`;
+    }
+
     const tbody = document.getElementById('int-modified-tbody');
     tbody.innerHTML = '';
     if (report.modifiedBlocks.length === 0) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 6;
+        td.colSpan = 7;
         td.className = 'table-empty';
         td.textContent = 'No modified, added, or removed blocks detected.';
         tr.appendChild(td);
@@ -865,8 +920,56 @@ function renderIntegrityResults(report) {
         tr.appendChild(createCell(item.currentSize !== null ? `${item.currentSize} B` : '—'));
         tr.appendChild(createCell(item.originalHash ? truncateHash(item.originalHash, 10, 8) : '—', 'mono'));
         tr.appendChild(createCell(item.currentHash ? truncateHash(item.currentHash, 10, 8) : '—', 'mono'));
+
+        // "View changes" button — only for MODIFIED blocks with both sides available
+        const actionTd = document.createElement('td');
+        if (item.status === 'MODIFIED') {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-secondary btn-xs';
+            btn.textContent = 'View Changes';
+            btn.addEventListener('click', () => showBlockDiff(item.blockIndex, tr));
+            actionTd.appendChild(btn);
+        }
+        tr.appendChild(actionTd);
+
         tbody.appendChild(tr);
     }
+}
+
+/**
+ * Shows a character/byte-level diff for a modified block inline below its table row.
+ */
+function showBlockDiff(blockIndex, tableRow) {
+    // Toggle: if already open, remove it
+    const existingRow = tableRow.nextElementSibling;
+    if (existingRow && existingRow.classList.contains('diff-inline-row')) {
+        existingRow.remove();
+        return;
+    }
+
+    const ref = state.referenceDataset;
+    const cur = state.currentDataset;
+    if (!ref || !cur) return;
+
+    const origBytes = ref.blocks[blockIndex];
+    const curBytes  = cur.blocks[blockIndex];
+    if (!origBytes || !curBytes) return;
+
+    const diff = computeBlockDiff(origBytes, curBytes);
+
+    const diffTr = document.createElement('tr');
+    diffTr.className = 'diff-inline-row';
+    const diffTd = document.createElement('td');
+    diffTd.colSpan = 7;
+
+    const container = document.createElement('div');
+    container.className = 'diff-container';
+    renderBlockDiff(container, diff, blockIndex);
+
+    diffTd.appendChild(container);
+    diffTr.appendChild(diffTd);
+    tableRow.insertAdjacentElement('afterend', diffTr);
 }
 
 async function runOneClickClassroomDemo({ navigateToIntegrity = true } = {}) {
@@ -1536,9 +1639,301 @@ function initExportModule() {
     });
 }
 
+/* ==================== AUTH UI MODULE ==================== */
+
+function showAuthScreen() {
+    document.getElementById('auth-screen').hidden = false;
+    document.querySelector('.app-shell').style.display = 'none';
+}
+
+function hideAuthScreen(user) {
+    document.getElementById('auth-screen').hidden = true;
+    document.querySelector('.app-shell').style.display = '';
+    // Show signed-in user info in topbar
+    const emailEl = document.getElementById('topbar-user-email');
+    const signoutBtn = document.getElementById('topbar-signout-btn');
+    if (emailEl) { emailEl.textContent = user.email; emailEl.hidden = false; }
+    if (signoutBtn) signoutBtn.hidden = false;
+}
+
+function setAuthLoading(btnId, loading) {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Please wait…' : btn.dataset.label || btn.textContent;
+}
+
+function showAuthError(elId, msg) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = !msg;
+}
+
+function initAuthModule() {
+    // Tab switching
+    document.getElementById('auth-tab-signin')?.addEventListener('click', () => {
+        document.getElementById('auth-pane-signin').hidden = false;
+        document.getElementById('auth-pane-signup').hidden = true;
+        document.getElementById('auth-pane-forgot').hidden = true;
+        document.getElementById('auth-tab-signin').classList.add('is-active');
+        document.getElementById('auth-tab-signup').classList.remove('is-active');
+    });
+    document.getElementById('auth-tab-signup')?.addEventListener('click', () => {
+        document.getElementById('auth-pane-signin').hidden = true;
+        document.getElementById('auth-pane-signup').hidden = false;
+        document.getElementById('auth-pane-forgot').hidden = true;
+        document.getElementById('auth-tab-signup').classList.add('is-active');
+        document.getElementById('auth-tab-signin').classList.remove('is-active');
+    });
+    document.getElementById('auth-forgot-btn')?.addEventListener('click', () => {
+        document.getElementById('auth-pane-signin').hidden = true;
+        document.getElementById('auth-pane-forgot').hidden = false;
+    });
+    document.getElementById('auth-back-signin-btn')?.addEventListener('click', () => {
+        document.getElementById('auth-pane-forgot').hidden = true;
+        document.getElementById('auth-pane-signin').hidden = false;
+    });
+
+    // Sign In
+    const signinBtn = document.getElementById('auth-signin-btn');
+    if (signinBtn) signinBtn.dataset.label = 'Sign In';
+    signinBtn?.addEventListener('click', async () => {
+        const email = document.getElementById('auth-signin-email').value;
+        const password = document.getElementById('auth-signin-password').value;
+        showAuthError('auth-signin-error', '');
+        setAuthLoading('auth-signin-btn', true);
+        const { error } = await signIn(email, password);
+        setAuthLoading('auth-signin-btn', false);
+        if (error) {
+            showAuthError('auth-signin-error', error);
+        }
+        // On success, onAuthStateChange fires → hideAuthScreen called
+    });
+
+    // Sign Up
+    const signupBtn = document.getElementById('auth-signup-btn');
+    if (signupBtn) signupBtn.dataset.label = 'Create Account';
+    signupBtn?.addEventListener('click', async () => {
+        const email = document.getElementById('auth-signup-email').value;
+        const pw = document.getElementById('auth-signup-password').value;
+        const confirm = document.getElementById('auth-signup-confirm').value;
+        showAuthError('auth-signup-error', '');
+        setAuthLoading('auth-signup-btn', true);
+        const { error } = await signUp(email, pw, confirm);
+        setAuthLoading('auth-signup-btn', false);
+        if (error) {
+            showAuthError('auth-signup-error', error);
+        } else {
+            showAuthError('auth-signup-error', '');
+            showToast('Account created! Check your email to confirm, then sign in.', 'success', 7000);
+        }
+    });
+
+    // Forgot password
+    const resetBtn = document.getElementById('auth-reset-btn');
+    if (resetBtn) resetBtn.dataset.label = 'Send Reset Email';
+    resetBtn?.addEventListener('click', async () => {
+        const email = document.getElementById('auth-reset-email').value;
+        showAuthError('auth-reset-error', '');
+        setAuthLoading('auth-reset-btn', true);
+        const error = await sendPasswordResetEmail(email);
+        setAuthLoading('auth-reset-btn', false);
+        if (error) {
+            showAuthError('auth-reset-error', error);
+        } else {
+            showToast('Reset email sent — check your inbox.', 'success');
+            document.getElementById('auth-pane-forgot').hidden = true;
+            document.getElementById('auth-pane-signin').hidden = false;
+        }
+    });
+
+    // Sign Out (topbar)
+    document.getElementById('topbar-signout-btn')?.addEventListener('click', async () => {
+        const err = await signOut();
+        if (err) showToast(`Sign out failed: ${err}`, 'error');
+        // onAuthStateChange fires → showAuthScreen called
+    });
+}
+
+/* ==================== MY SAVED WORK MODULE ==================== */
+
+function initSavedWorkModule() {
+    document.getElementById('saved-work-refresh-btn')?.addEventListener('click', loadSavedWork);
+
+    document.getElementById('delete-account-btn')?.addEventListener('click', async () => {
+        const ok = await confirmDialog({
+            title: 'Delete All My Data?',
+            message: 'This permanently deletes all your saved datasets, integrity reports, and uploaded files. This cannot be undone.',
+            confirmText: 'Delete Everything'
+        });
+        if (!ok) return;
+        const err = await deleteMyAccount();
+        if (err) {
+            showToast(`Delete failed: ${err}`, 'error');
+        } else {
+            showToast('All your data has been deleted.', 'info');
+        }
+    });
+}
+
+async function loadSavedWork() {
+    const user = getCurrentUser();
+    const tbody = document.getElementById('saved-work-tbody');
+    const loadingEl = document.getElementById('saved-work-loading');
+    const errorEl = document.getElementById('saved-work-error');
+    if (!tbody) return;
+
+    if (!user) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Sign in to see your saved datasets.</td></tr>';
+        return;
+    }
+
+    if (loadingEl) loadingEl.hidden = false;
+    if (errorEl) errorEl.hidden = true;
+    tbody.innerHTML = '';
+
+    try {
+        const datasets = await listDatasets(user.id);
+        if (loadingEl) loadingEl.hidden = true;
+
+        if (datasets.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No saved datasets yet. Build a tree to save one.</td></tr>';
+            return;
+        }
+
+        for (const ds of datasets) {
+            const tr = document.createElement('tr');
+            const date = new Date(ds.updated_at).toLocaleDateString();
+
+            tr.appendChild(createCell(ds.name));
+            tr.appendChild(createCell(date));
+            tr.appendChild(createCell(String(ds.block_count)));
+            tr.appendChild(createCell(ds.original_size > 0 ? `${(ds.original_size / 1024).toFixed(1)} KiB` : '0 B'));
+
+            const rootTd = document.createElement('td');
+            rootTd.className = 'mono';
+            rootTd.textContent = ds.merkle_root ? truncateHash(ds.merkle_root, 10, 8) : '—';
+            tr.appendChild(rootTd);
+
+            // Actions
+            const actTd = document.createElement('td');
+            const btnWrap = document.createElement('div');
+            btnWrap.className = 'btn-group-sm';
+
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'btn btn-primary btn-xs';
+            openBtn.textContent = 'Open';
+            openBtn.addEventListener('click', async () => {
+                openBtn.disabled = true;
+                openBtn.textContent = 'Loading…';
+                try {
+                    const { dataset, rootMismatch } = await openDataset(
+                        ds.id, user.id, buildMerkleTree, chunkBytes
+                    );
+                    state.currentDataset = dataset;
+                    state.blockSize = dataset.blockSize;
+                    state.filesProcessedCount++;
+                    state.lastOperation = `Opened saved dataset "${ds.name}"`;
+                    state.explorerHighlight = { mode: 'none' };
+                    syncAllViews();
+                    router.navigate('builder');
+                    if (rootMismatch) {
+                        showToast(
+                            `Warning: recomputed root differs from stored root for "${ds.name}". The file may have been modified.`,
+                            'error', 8000
+                        );
+                    } else {
+                        showToast(`Opened "${ds.name}".`, 'success');
+                    }
+                } catch (err) {
+                    showToast(`Failed to open dataset: ${err.message}`, 'error');
+                } finally {
+                    openBtn.disabled = false;
+                    openBtn.textContent = 'Open';
+                }
+            });
+
+            const refBtn = document.createElement('button');
+            refBtn.type = 'button';
+            refBtn.className = 'btn btn-secondary btn-xs';
+            refBtn.textContent = 'Set Ref';
+            refBtn.title = 'Set as Reference Tree';
+            refBtn.addEventListener('click', async () => {
+                try {
+                    await setAsReference(ds.id, user.id);
+                    // Also set in session if already loaded
+                    if (state.currentDataset?._cloudId === ds.id) {
+                        state.referenceDataset = {
+                            ...state.currentDataset,
+                            blocks: state.currentDataset.blocks.map((b) => b.slice())
+                        };
+                        syncIntegrityReference();
+                        syncDashboard();
+                    }
+                    showToast(`"${ds.name}" set as reference baseline.`, 'success');
+                } catch (err) {
+                    showToast(`Failed: ${err.message}`, 'error');
+                }
+            });
+
+            const renameBtn = document.createElement('button');
+            renameBtn.type = 'button';
+            renameBtn.className = 'btn btn-secondary btn-xs';
+            renameBtn.textContent = 'Rename';
+            renameBtn.addEventListener('click', async () => {
+                const newName = prompt('New name:', ds.name);
+                if (!newName || newName === ds.name) return;
+                try {
+                    await renameDataset(ds.id, newName, user.id);
+                    showToast('Renamed.', 'success');
+                    loadSavedWork();
+                } catch (err) {
+                    showToast(`Failed: ${err.message}`, 'error');
+                }
+            });
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-danger btn-xs';
+            delBtn.textContent = 'Delete';
+            delBtn.addEventListener('click', async () => {
+                const ok = await confirmDialog({
+                    title: `Delete "${ds.name}"?`,
+                    message: 'This permanently removes the dataset and its file. Cannot be undone.',
+                    confirmText: 'Delete'
+                });
+                if (!ok) return;
+                try {
+                    await deleteDataset(ds.id, user.id);
+                    showToast(`"${ds.name}" deleted.`, 'success');
+                    loadSavedWork();
+                } catch (err) {
+                    showToast(`Delete failed: ${err.message}`, 'error');
+                }
+            });
+
+            btnWrap.appendChild(openBtn);
+            btnWrap.appendChild(refBtn);
+            btnWrap.appendChild(renameBtn);
+            btnWrap.appendChild(delBtn);
+            actTd.appendChild(btnWrap);
+            tr.appendChild(actTd);
+            tbody.appendChild(tr);
+        }
+    } catch (err) {
+        if (loadingEl) loadingEl.hidden = true;
+        if (errorEl) {
+            errorEl.textContent = `Could not load saved work: ${err.message}`;
+            errorEl.hidden = false;
+        }
+    }
+}
+
 /* ==================== BOOTSTRAP ==================== */
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     initTheme();
     initCryptoHealthCheck();
     initMobileMenu();
@@ -1552,12 +1947,41 @@ document.addEventListener('DOMContentLoaded', () => {
     initComplexityModule();
     initBenchmarkModule();
     initExportModule();
+    initAuthModule();
+    initSavedWorkModule();
 
     router = new Router((route) => {
-        if (route === 'explorer') {
-            syncTreeExplorer();
-        }
+        if (route === 'explorer') syncTreeExplorer();
+        if (route === 'saved-work') loadSavedWork();
     });
     router.init();
     syncAllViews();
+
+    // ── Auth init ─────────────────────────────────────────────────────────
+    // Listen for future auth changes (sign-in, sign-out, token refresh)
+    onAuthStateChanged((user) => {
+        if (user) {
+            hideAuthScreen(user);
+        } else {
+            // Hide user info, show auth screen
+            const emailEl = document.getElementById('topbar-user-email');
+            const signoutBtn = document.getElementById('topbar-signout-btn');
+            if (emailEl) emailEl.hidden = true;
+            if (signoutBtn) signoutBtn.hidden = true;
+            showAuthScreen();
+        }
+    });
+
+    // Check for existing session (from previous visit)
+    try {
+        const user = await initAuth();
+        if (user) {
+            hideAuthScreen(user);
+        } else {
+            showAuthScreen();
+        }
+    } catch {
+        // Network failure — still show the app but with sign-in screen
+        showAuthScreen();
+    }
 });
