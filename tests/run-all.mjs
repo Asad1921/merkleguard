@@ -19,6 +19,7 @@ import { proofSuite } from './test-proofs.js';
 import { tamperSuite } from './test-tamper.js';
 import { updateSuite } from './test-update.js';
 import { bruteForceSuite } from './test-brute-force.js';
+import { authHelperSuite } from './test-auth-helpers.js';
 
 import { chunkBytes } from '../assets/js/chunker.js';
 import { buildMerkleTree } from '../assets/js/merkle-tree.js';
@@ -37,7 +38,8 @@ async function runJsSuites() {
         proofSuite,
         tamperSuite,
         updateSuite,
-        bruteForceSuite
+        bruteForceSuite,
+        authHelperSuite
     ];
 
     let totalPassed = 0;

@@ -1,6 +1,6 @@
 # MerkleGuard — Setup Guide
 
-This file covers every step needed to go from a fresh clone to a running application.
+This file covers every step needed to go from a fresh clone to a running application with accounts and cloud storage.
 
 ---
 
@@ -9,14 +9,15 @@ This file covers every step needed to go from a fresh clone to a running applica
 1. Go to [https://supabase.com](https://supabase.com) and open your project.
 2. In the left sidebar click **SQL Editor → New Query**.
 3. Open `supabase/schema.sql` from this repository, copy the entire contents, paste into the editor, and click **Run**.
-4. The script is idempotent — safe to run again if something changes.
+4. The script is idempotent — safe to re-run after any schema change.
 
-What the schema creates:
-- Table `datasets` — dataset metadata per user
-- Table `integrity_reports` — integrity comparison results per user
-- Row Level Security policies on both tables (each user sees only their own rows)
-- Storage bucket `user-files` (private) with per-user folder policies
-- Trigger `datasets_set_updated_at` — auto-updates `updated_at` on every row edit
+**What the schema creates:**
+- Table `datasets` — dataset metadata per user, with RLS
+- Table `integrity_reports` — comparison results per user, with RLS
+- RLS policies on both tables (each user reads/writes only their own rows)
+- Storage bucket `user-files` (private) with per-user folder policies (`{user_id}/{dataset_id}`)
+- Trigger `datasets_set_updated_at` — auto-sets `updated_at` on every row edit
+- Function `delete_my_account()` — SECURITY DEFINER, deletes the calling user's `auth.users` row (cascades to all data); EXECUTE granted to `authenticated` only, revoked from `public` and `anon`
 
 ---
 
@@ -24,79 +25,77 @@ What the schema creates:
 
 1. In Supabase go to **Authentication → Providers**.
 2. Make sure **Email** is enabled (it is by default).
-3. Under **Authentication → Email Templates** you can customise the confirmation and password-reset emails (optional).
-4. Under **Authentication → Settings**, set **"Confirm email"** to **Enabled** (recommended for production).
+3. Under **Authentication → Settings**:
+   - Set **"Confirm email"** to **Enabled** (required for the confirmation-email flow).
+   - Optionally set a custom "Site name" that appears in emails.
+
+**Note on the free-tier email sender:**
+Supabase's built-in email provider has a low hourly send limit on the free tier (around 2 emails/hour). For production or demos with more users, add a custom SMTP provider:
+- Go to **Project Settings → Auth → SMTP Settings**
+- Use any SMTP service (SendGrid, Mailgun, Resend, etc.) — most have free tiers with higher limits
+- Enter Host, Port, Username, Password, and Sender name
+- Save and test with a sign-up flow
 
 ---
 
-## 3. Configure Allowed URLs (REQUIRED for sign-in and password reset)
+## 3. Configure Allowed URLs (REQUIRED — sign-in and email links fail without this)
 
 Supabase blocks redirects to unregistered origins.
 
 1. In Supabase go to **Authentication → URL Configuration**.
-2. Set **Site URL** to your primary domain. Examples:
-   - Local dev: `http://localhost:8080`
-   - GitHub Pages: `https://<your-username>.github.io/MerkleGuard`
-3. Under **Redirect URLs** add both:
+2. Set **Site URL** to your primary domain:
+   - For GitHub Pages: `https://asad1921.github.io/merkleguard`
+   - For local dev only: `http://localhost:8080`
+3. Under **Redirect URLs** add all of these:
+   - `https://asad1921.github.io/merkleguard`
    - `http://localhost:8080`
-   - `https://<your-username>.github.io/MerkleGuard`
 
-> If you skip this step, password-reset emails will redirect to a blocked URL and sign-in after email confirmation will fail.
+> If you skip this, password-reset emails and confirmation links redirect to a blocked URL and will not work.
 
 ---
 
 ## 4. Run Locally
 
-Requires **Python 3** (or any static file server). Web Crypto needs `localhost` — `file://` won't work.
+Requires **Python 3** (or any static file server). Web Crypto needs `localhost` — `file://` will fail in Chromium browsers.
 
 ```bash
 # From the project root (MerkleGuard/)
 python -m http.server 8080
+# → open http://localhost:8080
 ```
 
-Then open [http://localhost:8080](http://localhost:8080) in your browser.
+---
 
-**Run the test suite** (requires Node.js 20+):
+## 5. Run the Test Suite
+
+Requires **Node.js 20+**:
 
 ```bash
 node tests/run-all.mjs
 ```
 
+Expected: all suites pass. The cross-language parity checks are skipped if `cpp/merkleguard_cli` is not compiled.
+
+**Install Node.js:** download from [https://nodejs.org](https://nodejs.org) (LTS). After install:
+```bash
+node --version   # should print v20.x.x or higher
+```
+
 ---
 
-## 5. Deploy to GitHub Pages
+## 6. Deploy to GitHub Pages
 
-1. Push the repository to GitHub (all files at the repo root — `index.html` must be at the root).
+1. Push to GitHub: `git push origin main`
 2. In the GitHub repository go to **Settings → Pages**.
-3. Under **Source** select **Deploy from a branch**, choose `main`, folder `/` (root).
-4. Click **Save**. GitHub Pages will publish at `https://<username>.github.io/<repo-name>`.
-5. Add that URL to Supabase **Authentication → URL Configuration → Redirect URLs** (see step 3).
+3. Source: **Deploy from a branch**, branch `main`, folder `/` (root).
+4. Click **Save**. Site publishes at `https://asad1921.github.io/merkleguard` within ~1 minute.
+5. Add that URL to Supabase **Authentication → URL Configuration** (see step 3).
 
 No build step is required — the app is pure HTML/CSS/ES6 modules.
 
 ---
 
-## 6. Install Node.js (for running tests)
-
-The test suite (`node tests/run-all.mjs`) requires Node.js 20 or later.
-
-Download from [https://nodejs.org](https://nodejs.org) — choose the LTS installer.
-
-After installation, verify:
-```bash
-node --version   # should print v20.x.x or higher
-```
-
-Then run:
-```bash
-node tests/run-all.mjs
-```
-
-Expected output: all 28+ tests passing, cross-language parity skipped if `cpp/merkleguard_cli` is not compiled.
-
----
-
-## 7. Compile the C++ CLI (optional — for cross-language parity tests)
+## 7. Compile the C++ CLI (optional)
 
 From inside `cpp/`:
 
@@ -114,9 +113,10 @@ Then re-run `node tests/run-all.mjs` — the parity checks will run automaticall
 
 | Step | Where | Required? |
 |------|--------|-----------|
-| Run `supabase/schema.sql` | Supabase SQL Editor | **Yes** — accounts won't work without it |
-| Enable Email auth | Supabase Auth → Providers | **Yes** |
-| Add Site URL + Redirect URLs | Supabase Auth → URL Configuration | **Yes** — sign-in fails without it |
+| Run `supabase/schema.sql` | Supabase SQL Editor | **Yes** — accounts and saving fail without it |
+| Enable Email auth + Confirm email ON | Supabase Auth → Providers & Settings | **Yes** |
+| Add Site URL + Redirect URLs | Supabase Auth → URL Configuration | **Yes** — email links fail without it |
+| (Optional) Add custom SMTP | Supabase Project Settings → Auth → SMTP | Recommended for demos |
 | Install Node.js 20+ | nodejs.org | For tests only |
-| Compile C++ CLI | `cpp/` with g++ | For parity tests only |
 | Push to GitHub, enable Pages | GitHub Settings | For public deployment |
+| Compile C++ CLI | `cpp/` with g++ | For parity tests only |
