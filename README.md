@@ -3,13 +3,20 @@
 **Web-based Merkle Tree Data Integrity Verifier**  
 Analysis of Algorithms (CSC-232) · Namal University Mianwali · Group AoA-Fall-7
 
-> Trust Every Block. Verify Every Hash.
+## Try a one-block change
+
+1. Use a small test file and record its root, byte length and block size.
+2. Make a copy and replace one byte without changing the file length. Keep the same block size.
+3. Compare both versions in the integrity checker. Find the changed leaf in the tree explorer and follow its ancestors to the root.
+4. Compare the original file with itself as a control. Its root should match and no changed blocks should appear.
+
+A matching root is useful only when the reference root comes from a source you trust. Keep that reference separate from the file under review.
 
 ---
 
 ## What It Does
 
-MerkleGuard implements the full Merkle tree pipeline — input chunking, SHA-256 hashing, tree construction, audit proof generation and verification, tamper localization, and single-block O(log n) updates — running entirely client-side in the browser with no dependencies and no network requests.
+MerkleGuard implements the full Merkle tree pipeline — input chunking, SHA-256 hashing, tree construction, audit proof generation and verification, tamper localization, and single-block O(log n) updates — with core computations performed in the browser.
 
 A companion C++17 CLI (`cpp/merkleguard_cli`) implements the same algorithms independently and is used for cross-language parity testing.
 
@@ -63,7 +70,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror \
 - **Domain separation** (RFC 6962): leaf = H(`0x00` ‖ block), internal = H(`0x01` ‖ left ‖ right)
 - **No odd-node duplication** — unpaired nodes are promoted *unchanged*, not hashed with themselves
 - **Raw byte concatenation** — internal hashing always uses 32-byte digests, never hex strings
-- **Local-only** — no data leaves the browser
+- **Storage choices** — the app also includes [cloud storage](assets/js/cloud-storage.js). Review [setup](SETUP.md) before using account or sync features. Use synthetic data for demonstrations.
 
 ---
 
